@@ -294,6 +294,7 @@ Documentation:
   files:
     - docs/drivers/input.md
     - drivers/input/
+    - include/pbl/drivers/input.h
     - include/pbl/drivers/input/
     - tests/unit/drivers/input/
 
@@ -1141,6 +1142,13 @@ Tests:
     - jplexer
   files:
     - third_party/resources/
+
+"Third-party: libfvad":
+  status: maintained
+  maintainers:
+    - jplexer
+  files:
+    - third_party/libfvad/
 
 "Third-party: LVGL":
   status: maintained

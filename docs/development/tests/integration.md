@@ -17,7 +17,7 @@ board it builds the flash images, boots QEMU headless on a private copy of
 them, and shuts it down when the tests are done:
 
 ```shell
-pbl configure --board qemu_pebble/m33
+pbl configure --board qemu_pebble/m33 pebble/apps/normal
 pbl build
 pbl itest
 ```
@@ -27,7 +27,7 @@ fresh flash file, serving its console and the QEMU serial protocol on TCP
 ports. Built with sanitizers, it runs the suite under them:
 
 ```shell
-pbl configure --board native -DCONFIG_ASAN=y -DCONFIG_UBSAN=y
+pbl configure --board native -DCONFIG_ASAN=y -DCONFIG_UBSAN=y pebble/apps/normal
 pbl itest
 ```
 
@@ -186,7 +186,7 @@ With real ones it takes two dongles, one for the watch and one for the
 harness: the lab's (`--bt-hci lab`), or given on the command line:
 
 ```shell
-pbl configure --board qemu_pebble/m33 -DCONFIG_NIMBLE_HCI_DRIVER=y
+pbl configure --board qemu_pebble/m33 -DCONFIG_NIMBLE_HCI_DRIVER=y pebble/apps/normal
 pbl itest --bt-hci /dev/cu.usbmodem1101 --ble-controller /dev/cu.usbmodem1201
 ```
 
@@ -247,12 +247,14 @@ The `iphone` fixture of `bluetooth/` is an iPhone the watch subscribed to;
 
 ### Other applications
 
-The tests are for the firmware unless they say otherwise: one for another
-application, such as a sample, names it with the `application` marker, as
-its directory in the tree, and only runs on a build of it:
+The tests are for the firmware, `pebble/apps/normal`, unless they say
+otherwise: one for other applications, such as the recovery firmware or a
+sample, names them with the `application` marker, as their directories in
+the tree, and only runs on a build of one of them:
 
 ```python
 pytestmark = pytest.mark.application("samples/third_party/nimble/hfp_hf")
+pytestmark = pytest.mark.application("pebble/apps/normal", "pebble/apps/prf")
 ```
 
 ```shell
@@ -312,8 +314,6 @@ the build under test are deselected:
 - `platforms("emery")`: the platform, covering its emulated board too
 - `device_types("hardware")`: `qemu` or `hardware`
 - `requires_config("CONFIG_TOUCH")`: Kconfig symbols that must be set
-- `variants("prf")`: the firmware variant, `normal` or `prf`; unmarked
-  tests are for `normal`
 
 The names are also keywords, so `-k obelix` selects tests declared for
 obelix. `--board` selects for another board than the build's, e.g. to see
@@ -496,24 +496,35 @@ display, and `dut.set_battery()` sets the emulated battery's charge and
 charger; on a watch the current is measured with a PPK2, the backlight
 timed on it, and the low battery screen shown by powering it at 3.5 V.
 
-Installing the firmware takes a normal build of the same board, bundled:
+The test that installs normal firmware from recovery needs a bundle for the same board.
 
 ```shell
-pbl -b build-main configure --board qemu_pebble/m33
-pbl -b build-main build bundle
-pbl -b build-prf configure --board qemu_pebble/m33 --variant prf -DCONFIG_NIMBLE_HCI_DRIVER=y
-pbl -b build-prf build qemu_image_micro qemu_image_spi
+pbl -b build-main configure --board qemu_pebble/m33 -DCONFIG_NIMBLE_HCI_DRIVER=y pebble/apps/normal
+pbl -b build-main build bundle qemu_image_micro qemu_image_spi
+pbl -b build-prf configure --board qemu_pebble/m33 -DCONFIG_NIMBLE_HCI_DRIVER=y pebble/apps/prf
+pbl -b build-prf build bundle qemu_image_micro qemu_image_spi
 pbl -b build-prf itest --no-build --bt-hci virtual --main-build "$PWD/build-main"
 ```
 
-The emulator has no bootloader, so it only checks the transfer. A watch
-installs it, boots it, and goes back to PRF when the phone asks; it has to
-be running PRF to start with, as set up for a release check (the
+QEMU checks the transfer to the watch. On hardware the bootloader also
+starts the new normal firmware, which goes back to PRF when the phone
+asks. Start that test in PRF, as set up for a release check (the
 bootloader and PRF alone on the flash). `--flash-before` sets that up: on a
 watch whose bootloader boots firmware slots, it erases their headers, so
 PRF runs as the fallback; on asterix, `pbl run --provision` writes PRF to
 its partition and erases the firmware, so the bootloader copies PRF in. The idle shutdown
 tests take about 12 minutes each, so CI does not run them.
+
+The reverse direction runs only on QEMU. A simulated phone sends the PRF
+over Bluetooth to the normal firmware. The test checks that the inactive
+slot header stays erased and that a restart before the install command
+preserves the old PRF. After installation it compares the recovery
+partition with the transmitted image.
+QEMU boots its configured kernel and does not run pblboot.
+
+```shell
+pbl -b build-main itest --no-build --bt-hci virtual --prf-build "$PWD/build-prf" -k test_install_recovery
+```
 
 Left for a person: the Back+Up+Select hold that reboots into PRF,
 charging a watch, the MFG menu's tests (checked in the factory), and the

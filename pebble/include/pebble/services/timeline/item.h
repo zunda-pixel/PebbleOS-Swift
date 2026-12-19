@@ -147,6 +147,14 @@ typedef enum {
   TimelineItemActionTypeAncsGeneric = 0x13,
   /** Stop sharing heart rate with BLE HRM clients. */
   TimelineItemActionTypeBLEHRMStopSharing = 0x14,
+  //! A forwarded-AccessoryNotifications action: selecting it seals
+  //! the chosen action back to the phone via the AN transport. Additive — only
+  //! appears on forwarded notifications.
+  TimelineItemActionTypeAccessoryGeneric = 0x15,
+  //! A forwarded-AccessoryNotifications text-reply action: reuses the firmware reply
+  //! menu (canned/emoji/voice) to collect text, then seals it back over the AN
+  //! transport. The AN counterpart of TimelineItemActionTypeAncsResponse.
+  TimelineItemActionTypeAccessoryResponse = 0x16,
 } TimelineItemActionType;
 
 /** @brief Identifiers of icons in the resource pack. */
@@ -216,7 +224,7 @@ typedef struct PBL_PACKED {
    * Time at which the item occurs, in seconds since the epoch. UTC, except for all-day and
    * floating items in serialized headers, which use local time.
    */
-  int32_t timestamp;
+  int64_t timestamp;
   /**
    * Duration in minutes. A pin stays in the NOW section of the timeline until timestamp plus
    * duration.
@@ -465,6 +473,36 @@ void timeline_item_free_allocated_buffer(TimelineItem *item);
  * @return true if valid.
  */
 bool timeline_item_verify_layout_serialized(const uint8_t *val, int val_len);
+
+/**
+ * @brief Size of a serialized header in the 32-bit layout.
+ *
+ * Phones without @ref PBL_PP_CAP_TIME64, and earlier firmware, use a header whose timestamp
+ * is 32 bits (unsigned, good until 2106). It is otherwise the same as
+ * @ref SerializedTimelineItemHeader.
+ */
+#define TIMELINE_ITEM_HEADER_TIME32_SIZE (sizeof(SerializedTimelineItemHeader) - 4)
+
+/**
+ * @brief Widen a serialized item from the 32-bit layout.
+ *
+ * @param val Serialized item in the 32-bit layout.
+ * @param val_len Length of @p val in bytes, at least @ref TIMELINE_ITEM_HEADER_TIME32_SIZE.
+ * @param[out] out_len Length of the result.
+ * @return The item in the current layout, allocated with pbl_malloc(), or NULL.
+ */
+uint8_t *timeline_item_serialized_widen(const uint8_t *val, size_t val_len, size_t *out_len);
+
+/**
+ * @brief Narrow a serialized item in place to the 32-bit layout.
+ *
+ * The timestamp, and the time attributes of the payload, are clamped to 32 unsigned bits.
+ *
+ * @param[in,out] val Serialized item in the current layout.
+ * @param val_len Length of @p val in bytes, at least the size of the current header.
+ * @return The new length.
+ */
+size_t timeline_item_serialized_narrow(uint8_t *val, size_t val_len);
 
 /**
  * @brief Find an action by id.
